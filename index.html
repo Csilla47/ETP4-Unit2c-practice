@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Interactive 2C – Fixed Version</title>
+<style>
+  :root{ --bg:#f0fbff; --card:#fff; --accent:#0ea5ff; --ok:#16a34a; --bad:#ef4444; --muted:#556b78;}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;margin:0;background:linear-gradient(180deg,var(--bg),#f7fdff);color:#083048;padding:16px}
+  .wrap{max-width:920px;margin:12px auto;background:var(--card);padding:18px;border-radius:10px;box-shadow:0 10px 30px rgba(6,32,58,0.06)}
+  h1{color:var(--accent);margin:0 0 6px}
+  p.lead{color:var(--muted);margin:0 0 12px}
+  .nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .nav button{padding:8px 12px;border-radius:8px;border:1px solid #cfeeff;background:#e6f7ff;color:#0366a6;cursor:pointer}
+  .nav button.active{background:var(--accent);color:#fff;border:none}
+  .card{background:linear-gradient(180deg,#fff,#f7feff);padding:14px;border-radius:10px;border:1px solid #e6f7fb}
+  .sentence{font-weight:700;font-size:18px;margin-bottom:12px}
+  .small{font-size:13px;color:var(--muted)}
+  select{padding:8px;border-radius:8px;border:1px solid #d3eafc;background:#fbfeff;min-width:220px;font-weight:600}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+  .feedback{margin-top:10px;font-weight:700}
+  .correct{color:var(--ok)}
+  .wrong{color:var(--bad)}
+  .controls{display:flex;gap:8px;margin-top:12px}
+  button.big{background:var(--accent);color:#fff;border:none;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:700}
+  button.secondary{background:#6b7280;color:#fff;border:none;padding:10px 12px;border-radius:10px;cursor:pointer}
+  .scorebox{margin-top:14px;padding:12px;border-radius:8px;background:linear-gradient(180deg,#eef8ff,#f4fbff);border:1px solid #d7eefc}
+  footer{margin-top:12px;text-align:center;color:var(--muted);font-size:13px}
+  @media(max-width:720px){select{min-width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Interactive 2C — Fixed Version</h1>
+  <p class="lead">One question at a time. Pick options from the dropdowns (if-clause and main clause when present). Press <strong>Check</strong> → see Correct/Wrong → then <strong>Next</strong>. Final score appears at the end.</p>
+
+  <div class="nav" id="nav"></div>
+
+  <div id="partArea" class="card">
+    <!-- content will be placed here -->
+  </div>
+
+  <div class="controls" style="margin-top:10px">
+    <button id="checkBtn" class="big">Check</button>
+    <button id="nextBtn" class="secondary" disabled>Next</button>
+    <button id="resetBtn" class="secondary">Reset All</button>
+    <div style="margin-left:auto" id="progress" class="small">Part 1 • Item 1/1</div>
+  </div>
+
+  <div id="finalBox" class="scorebox" style="display:none"></div>
+
+  <footer>Save, open and try. If still not working, tell me your browser and any console errors.</footer>
+</div>
+
+<script>
+/* ---------- Data (short, representative) ----------
+ We'll include 5 parts to match your request; each part has a few items.
+ For brevity here I've kept items small but structure matches your tasks.
+ You can expand the arrays easily later.
+*/
+const parts = [
+  { id:'A', title:'A — Vocabulary (choose from box)', instr:'Complete using the dropdown.',
+    items: [
+      { type:'choose', text:'1. My father works in the city centre for a big ___ .', choices:['goal','company','chance','universe'], correct:1 },
+      { type:'choose', text:'2. Scientists aren’t sure how big the ___ is.', choices:['goal','company','chance','universe'], correct:3 },
+      { type:'choose', text:'3. I hope I have a ___ to travel to the moon one day!', choices:['goal','company','chance','universe'], correct:2 },
+      { type:'choose', text:"4. It's my life's ___ to become a famous writer.", choices:['goal','company','chance','universe'], correct:0 }
+    ]
+  },
+
+  { id:'B', title:'B — Choose a or b (conditionals)', instr:'Choose the correct option.',
+    items: [
+      { type:'single', text:'1. If it rains, ___ an umbrella with you.', options:['a. will take','b. take'], correct:1 },
+      { type:'single', text:'2. If we ___ water, there won’t be any left.', options:['a. don’t save','b. won’t save'], correct:0 },
+      { type:'single', text:'3. What will happen if everyone ___ rubbish in the streets?', options:['a. will throw','b. throws'], correct:1 },
+      { type:'single', text:'4. I ___ you to the airport if you are ready.', options:['a. drive','b. will drive'], correct:1 }
+    ]
+  },
+
+  { id:'C', title:'C — Can / Could (requests)', instr:'Choose Can or Could to make a polite request.',
+    items: [
+      { type:'single', text:'1. ___ you help me find my tablet?', options:['Can','Could','May'], correct:1 },
+      { type:'single', text:'2. ___ I use your computer for a minute?', options:['May','Can','Could'], correct:0 },
+      { type:'single', text:'3. ___ you open the window, please?', options:['Could','Can','May'], correct:0 }
+    ]
+  },
+
+  { id:'D', title:'D — May / Might (possibility)', instr:'Choose may / might / could for possibility.',
+    items: [
+      { type:'single', text:'1. He ___ travel to Spain this summer.', options:['may','might','can'], correct:0 },
+      { type:'single', text:'2. George doesn’t drive carefully. He ___ have an accident.', options:['may','might','can'], correct:1 },
+      { type:'single', text:'3. They ___ buy a new laptop.', options:['may','might','could'], correct:2 }
+    ]
+  },
+
+  { id:'G', title:'G — Grammar practice (First conditional)', instr:'Pick the present simple for IF and will/might/can for MAIN clause.',
+    items: [
+      { type:'pair', text:'1. If it {IF}, {MAIN}.', leftOptions:['rains','will rain','raining'], rightOptions:['we will stay at home','we stay at home','we stayed at home'], correctLeft:0, correctRight:0 },
+      { type:'pair', text:'2. If you {IF} hard, {MAIN}.', leftOptions:['study','will study','studying'], rightOptions:['you will pass the test','you pass the test','you passed the test'], correctLeft:0, correctRight:0 },
+      { type:'pair', text:'3. If Anna {IF} to practise, {MAIN}.', leftOptions:['tries','try','will try'], rightOptions:['she will get better','she gets better','she got better'], correctLeft:0, correctRight:0 }
+    ]
+  }
+];
+
+/* ---------- App state ---------- */
+let currentPart = 0;
+let currentItem = 0;
+const scores = {}; parts.forEach(p => scores[p.id] = { correct:0, total: p.items.length });
+
+/* ---------- Elements ---------- */
+const nav = document.getElementById('nav');
+const partArea = document.getElementById('partArea');
+const checkBtn = document.getElementById('checkBtn');
+const nextBtn = document.getElementById('nextBtn');
+const resetBtn = document.getElementById('resetBtn');
+const progress = document.getElementById('progress');
+const finalBox = document.getElementById('finalBox');
+
+/* ---------- Render nav ---------- */
+function renderNav(){
+  nav.innerHTML = '';
+  parts.forEach((p,i) => {
+    const b = document.createElement('button');
+    b.textContent = p.title;
+    if(i === currentPart) b.classList.add('active');
+    b.addEventListener('click', () => {
+      currentPart = i; currentItem = 0; renderPart();
+    });
+    nav.appendChild(b);
+  });
+}
+
+/* ---------- Render part & item ---------- */
+function renderPart(){
+  const part = parts[currentPart];
+  const item = part.items[currentItem];
+  progress.textContent = `${part.title} • Item ${currentItem+1} / ${part.items.length}`;
+  // build html for item
+  let html = `<div class="small">${part.instr}</div><div style="height:8px"></div>`;
+  if(item.type === 'choose'){
+    // choose-from-box
+    html += `<div class="sentence">${item.text.replace('___','<select id="sel"><option value="">-- choose --</option>' + item.choices.map((c,idx)=>`<option value="${idx}">${c}</option>`).join('') + '</select>')}</div>`;
+    html += `<div id="fb" class="feedback"></div>`;
+  } else if(item.type === 'single'){
+    html += `<div class="sentence">${item.text.replace('___','<select id="sel"><option value="">-- choose --</option>' + item.options.map((o,idx)=>`<option value="${idx}">${o}</option>`).join('') + '</select>')}</div>`;
+    html += `<div id="fb" class="feedback"></div>`;
+  } else if(item.type === 'pair'){
+    html += `<div class="sentence">${item.text.replace('{IF}','<select id="selL"><option value="">-- choose --</option>' + item.leftOptions.map((o,idx)=>`<option value="${idx}">${o}</option>`).join('') + '</select>').replace('{MAIN}','<select id="selR"><option value="">-- choose --</option>' + item.rightOptions.map((o,idx)=>`<option value="${idx}">${o}</option>`).join('') + '</select>')}</div>`;
+    html += `<div style="display:flex;gap:12px"><div id="fbL" class="feedback"></div><div id="fbR" class="feedback"></div></div>`;
+  }
+  partArea.innerHTML = html;
+  nextBtn.disabled = true;
+  checkBtn.disabled = false;
+  finalBox.style.display = 'none';
+}
+
+/* ---------- Check logic ---------- */
+function doCheck(){
+  const part = parts[currentPart];
+  const item = part.items[currentItem];
+  if(item.type === 'choose'){
+    const sel = document.getElementById('sel');
+    const fb = document.getElementById('fb');
+    if(!sel.value){ fb.innerHTML = `<span class="wrong">❌ Please choose an option</span>`; return; }
+    if(Number(sel.value) === item.correct){
+      fb.innerHTML = `<span class="correct">✅ Correct</span>`;
+      // count only once
+      const key = `${part.id}_${currentItem}`;
+      if(!window[key]){ scores[part.id].correct++; window[key]=true; }
+    } else {
+      fb.innerHTML = `<span class="wrong">❌ Wrong — correct: <strong>${item.choices[item.correct]}</strong></span>`;
+    }
+  } else if(item.type === 'single'){
+    const sel = document.getElementById('sel');
+    const fb = document.getElementById('fb');
+    if(!sel.value){ fb.innerHTML = `<span class="wrong">❌ Choose an option</span>`; return; }
+    if(Number(sel.value) === item.correct){
+      fb.innerHTML = `<span class="correct">✅ Correct</span>`;
+      const key = `${part.id}_${currentItem}`;
+      if(!window[key]){ scores[part.id].correct++; window[key]=true; }
+    } else {
+      fb.innerHTML = `<span class="wrong">❌ Wrong — correct: <strong>${item.options[item.correct]}</strong></span>`;
+    }
+  } else if(item.type === 'pair'){
+    const selL = document.getElementById('selL');
+    const selR = document.getElementById('selR');
+    const fbL = document.getElementById('fbL');
+    const fbR = document.getElementById('fbR');
+    if(!selL.value || !selR.value){ if(!selL.value) fbL.innerHTML = `<span class="wrong">❌ Choose left</span>`; if(!selR.value) fbR.innerHTML = `<span class="wrong">❌ Choose right</span>`; return; }
+    let leftOk = Number(selL.value) === item.correctLeft;
+    let rightOk = Number(selR.value) === item.correctRight;
+    fbL.innerHTML = leftOk ? `<span class="correct">✅ Correct</span>` : `<span class="wrong">❌ Wrong — ${item.leftOptions[item.correctLeft]}</span>`;
+    fbR.innerHTML = rightOk ? `<span class="correct">✅ Correct</span>` : `<span class="wrong">❌ Wrong — ${item.rightOptions[item.correctRight]}</span>`;
+    if(leftOk && rightOk){
+      const key = `${part.id}_${currentItem}`;
+      if(!window[key]){ scores[part.id].correct++; window[key]=true; }
+    }
+  }
+  nextBtn.disabled = false;
+  // if last overall, change Next to Finish
+  if(currentPart === parts.length-1 && currentItem === parts[currentPart].items.length-1){
+    nextBtn.textContent = 'Finish';
+  } else {
+    nextBtn.textContent = 'Next';
+  }
+}
+
+/* ---------- Next logic ---------- */
+function doNext(){
+  const part = parts[currentPart];
+  if(currentItem < part.items.length - 1){
+    currentItem++;
+    renderPart();
+    return;
+  }
+  // move to next part
+  if(currentPart < parts.length - 1){
+    currentPart++;
+    currentItem = 0;
+    renderNav();
+    renderPart();
+    return;
+  }
+  // finished all parts — show final
+  showFinal();
+}
+
+/* ---------- Final ---------- */
+function showFinal(){
+  let total = 0, correct = 0;
+  let per = '';
+  parts.forEach(p => { total += p.items.length; correct += scores[p.id].correct; per += `<div><strong>${p.title}</strong>: ${scores[p.id].correct} / ${p.items.length}</div>`; });
+  const pct = Math.round(correct / total * 100);
+  let message = `<h3>Final score: ${correct} / ${total} — ${pct}%</h3>`;
+  if(pct >= 90) message += `<div class="correct">🌟 Excellent!</div>`;
+  else if(pct >= 70) message += `<div class="correct">👍 Good job!</div>`;
+  else message += `<div class="wrong">💪 Keep practising!</div>`;
+  message += `<div style="margin-top:8px">${per}</div>`;
+  message += `<div style="margin-top:10px"><button id="restartBtn" class="big">Restart All</button></div>`;
+  finalBox.innerHTML = message;
+  finalBox.style.display = 'block';
+  // disable controls
+  checkBtn.disabled = true;
+  nextBtn.disabled = true;
+  // attach restart
+  setTimeout(()=>{ const rb = document.getElementById('restartBtn'); if(rb) rb.addEventListener('click', restart); }, 50);
+  partArea.innerHTML = `<div class="small">You finished all parts. See final score below.</div>`;
+}
+
+/* ---------- Restart ---------- */
+function restart(){
+  // clear per-item keys
+  parts.forEach((p) => {
+    p.items.forEach((_, idx) => delete window[`${p.id}_${idx}`]);
+    scores[p.id].correct = 0;
+  });
+  currentPart = 0; currentItem = 0;
+  checkBtn.disabled = false; nextBtn.disabled = true; finalBox.style.display = 'none';
+  renderNav(); renderPart();
+}
+
+/* ---------- Hook up buttons ---------- */
+checkBtn.addEventListener('click', doCheck);
+nextBtn.addEventListener('click', doNext);
+resetBtn.addEventListener('click', restart);
+
+/* ---------- Init ---------- */
+renderNav();
+renderPart();
+
+</script>
+</body>
+</html>
